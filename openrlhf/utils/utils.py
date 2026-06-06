@@ -37,26 +37,26 @@ def get_strategy(args):
     return strategy
 
 
-def is_vlm_model(pretrain: str) -> bool:
+def is_vlm_model(pretrain: str, trust_remote_code: bool = False) -> bool:
     """Check if a pretrained model is a VLM by looking for vision_config in its HF config."""
     from transformers import AutoConfig
 
     try:
-        cfg = AutoConfig.from_pretrained(pretrain, trust_remote_code=True)
+        cfg = AutoConfig.from_pretrained(pretrain, trust_remote_code=trust_remote_code)
         return hasattr(cfg, "vision_config")
     except Exception:
         return False
 
 
-def get_tokenizer(pretrain, model, padding_side="left", strategy=None, use_fast=True):
-    is_vlm = getattr(model, "is_vlm", False) if model is not None else is_vlm_model(pretrain)
+def get_tokenizer(pretrain, model, padding_side="left", strategy=None, use_fast=True, trust_remote_code: bool = False):
+    is_vlm = getattr(model, "is_vlm", False) if model is not None else is_vlm_model(pretrain, trust_remote_code)
 
     if is_vlm:
         from transformers import AutoProcessor
 
         # AutoProcessor wraps tokenizer + image_processor; downstream code
         # detects VLM via hasattr(tokenizer, "image_processor").
-        tokenizer = AutoProcessor.from_pretrained(pretrain, trust_remote_code=True)
+        tokenizer = AutoProcessor.from_pretrained(pretrain, trust_remote_code=trust_remote_code)
         # AutoProcessor doesn't delegate tokenizer attributes, so set them on
         # the inner tokenizer and mirror the essentials back.
         inner = tokenizer.tokenizer
@@ -67,7 +67,7 @@ def get_tokenizer(pretrain, model, padding_side="left", strategy=None, use_fast=
         for attr in ("pad_token", "pad_token_id", "eos_token", "eos_token_id"):
             setattr(tokenizer, attr, getattr(inner, attr))
     else:
-        tokenizer = AutoTokenizer.from_pretrained(pretrain, trust_remote_code=True, use_fast=use_fast)
+        tokenizer = AutoTokenizer.from_pretrained(pretrain, trust_remote_code=trust_remote_code, use_fast=use_fast)
         tokenizer.padding_side = padding_side
         # NOTE: When enable vLLM, do not resize_token_embeddings, or the vocab size will mismatch with vLLM.
         # https://github.com/facebookresearch/llama-recipes/pull/196
